@@ -73,10 +73,13 @@ def render_json(report: dict[str, Any]) -> str:
     return redact_text(json.dumps(public, indent=2, sort_keys=True) + "\n")
 
 
-def render_markdown(report: dict[str, Any]) -> str:
-    """Render a GitHub-flavored Markdown report."""
+def _as_mapping(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _markdown_header(report: dict[str, Any]) -> list[str]:
     status = "clean" if report.get("ok") else "blocked"
-    lines = [
+    return [
         "# zero-token-gates report",
         "",
         f"- Mode: `{report.get('mode', 'scan')}`",
@@ -86,22 +89,67 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- Status: **{status}**",
         "",
     ]
-    findings = report.get("findings", [])
-    if not findings:
-        lines.append("No findings.")
-        lines.append("")
-        return redact_text("\n".join(lines))
-    lines.extend(
-        [
-            "| Gate | Path | Line | Message |",
-            "| --- | --- | --- | --- |",
-        ]
-    )
+
+
+def _markdown_table(findings: list[Any]) -> list[str]:
+    lines = [
+        "| Gate | Path | Line | Message |",
+        "| --- | --- | --- | --- |",
+    ]
     for item in findings:
         line = "" if item.get("line") is None else str(item.get("line"))
         message = str(item.get("message", "")).replace("|", "\\|")
         lines.append(f"| {item.get('gate_id')} | `{item.get('path')}` | {line} | {message} |")
     lines.append("")
+    return lines
+
+
+def _demo_fixture_status(fixture: dict[str, Any], *, poisoned: bool) -> str:
+    count = int(fixture.get("finding_count", 0))
+    ok = bool(fixture.get("ok"))
+    if poisoned:
+        return "caught" if (not ok) and count > 0 else "missed"
+    return "clean" if ok and count == 0 else "blocked"
+
+
+def _render_demo_markdown(report: dict[str, Any]) -> str:
+    poisoned = _as_mapping(report.get("poisoned"))
+    clean = _as_mapping(report.get("clean"))
+    poisoned_status = _demo_fixture_status(poisoned, poisoned=True)
+    clean_status = _demo_fixture_status(clean, poisoned=False)
+    lines = _markdown_header(report)
+    lines.extend(
+        [
+            (
+                f"- Poisoned fixture: findings `{poisoned.get('finding_count', 0)}`, "
+                f"status **{poisoned_status}**"
+            ),
+            (
+                f"- Clean fixture: findings `{clean.get('finding_count', 0)}`, "
+                f"status **{clean_status}**"
+            ),
+            "",
+        ]
+    )
+    findings = poisoned.get("findings", [])
+    if isinstance(findings, list) and findings:
+        lines.append("## Poisoned findings")
+        lines.append("")
+        lines.extend(_markdown_table(findings))
+    return redact_text("\n".join(lines))
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    """Render a GitHub-flavored Markdown report."""
+    if report.get("mode") == "demo":
+        return _render_demo_markdown(report)
+    lines = _markdown_header(report)
+    findings = report.get("findings", [])
+    if not findings:
+        lines.append("No findings.")
+        lines.append("")
+        return redact_text("\n".join(lines))
+    lines.extend(_markdown_table(findings if isinstance(findings, list) else []))
     return redact_text("\n".join(lines))
 
 

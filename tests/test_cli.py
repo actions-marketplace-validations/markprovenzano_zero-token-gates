@@ -49,6 +49,31 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("# zero-token-gates report", stdout.getvalue())
 
+    def test_demo_markdown_summarizes_fixtures(self) -> None:
+        stdout = io.StringIO()
+        with redirect_stdout(stdout):
+            code = main(["--demo", "--format", "markdown"])
+        output = stdout.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("Poisoned fixture:", output)
+        self.assertIn("Clean fixture:", output)
+        self.assertNotIn("No findings.", output)
+
+    def test_advisory_scan_exits_zero_without_strict(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_clean_repo(root)
+            write_file(root / "src" / "synth_clean" / "bad.py", "eval('1')\n")
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                advisory = main(["--path", str(root)])
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                strict = main(["--path", str(root), "--strict"])
+            self.assertEqual(advisory, 0)
+            self.assertEqual(strict, 1)
+            self.assertIn("eval()", stdout.getvalue())
+
     def test_strict_clean_and_dirty(self) -> None:
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

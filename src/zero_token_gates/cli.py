@@ -70,7 +70,7 @@ def _exit_code(report: dict[str, object], *, strict: bool, demo: bool) -> int:
         return 0 if report.get("ok") else 1
     if strict:
         return 0 if report.get("ok") else 1
-    return 0 if report.get("ok") else 1
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
